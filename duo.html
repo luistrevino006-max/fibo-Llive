@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dos bots en vivo · Lucho Tormenta Trading</title>
+<meta name="claude:search" content="Pantalla vertical en vivo para TikTok que muestra dos bots de trading del Nasdaq 100 al mismo tiempo, uno arriba y otro abajo. Cada panel enseña el estado del bot, su sesgo, sus condiciones, un mini gráfico de velas con niveles y marcas, la operación abierta y sus resultados. Tema oscuro tipo panel de streaming con modo demo.">
+<style>
+  :root{--bg:#060a13;--card:#0c1322;--card2:#0f1829;--line:#1c2a44;--txt:#e8eefc;--mut:#7f8db0;--up:#20e3a0;--dn:#ff4d6d;--gold:#f7c948;--cyan:#3fd0ff;--vio:#a78bfa}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  #root{width:540px;height:960px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;transform-origin:0 0;background:radial-gradient(120% 50% at 50% 0%,#0f1d3a 0%,var(--bg) 60%)}
+  .num{font-variant-numeric:tabular-nums}
+  .up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+  .hdr{display:flex;justify-content:space-between;align-items:center}
+  .brand{font-weight:900;font-size:18px}.brand b{color:var(--gold)}
+  .sub{font-size:11.5px;color:var(--mut)}
+  .pill{display:flex;align-items:center;gap:6px;font-weight:800;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:#0b1220}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dn);box-shadow:0 0 10px var(--dn);animation:blink 1.2s infinite}
+  .pill.demo .dot{background:var(--gold);box-shadow:0 0 10px var(--gold)}
+  .pill.off .dot{background:var(--mut);box-shadow:none;animation:none}
+  @keyframes blink{50%{opacity:.25}}
+  .price{display:flex;justify-content:space-between;align-items:baseline;padding:0 2px}
+  .price .p{font-size:30px;font-weight:900}
+  .panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+  .ph{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .bn{font-weight:900;font-size:16px}
+  .st{font-weight:900;font-size:19px;line-height:1.05}
+  .bias{font-size:12px;font-weight:800;padding:3px 8px;border-radius:8px;border:1px solid var(--line)}
+  .msg{font-size:12.5px;line-height:1.25;color:#cfd8ee;min-height:31px}
+  .chk{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .ck{font-size:9.5px;line-height:1.1;text-align:center;border:1px solid var(--line);border-radius:7px;padding:3px 2px;color:var(--mut);background:#0a1120;min-height:30px}
+  .ck.ok{border-color:#1d6b52;color:#bff5e2;background:#0b2a22}.ck.wait{border-color:#6b5a1d;color:#f7e7b0;background:#2a230b}.ck.no{border-color:#6b1d2c;color:#ffc2cd;background:#2a0b13}
+  canvas{flex:1;width:100%;min-height:0;display:block}
+  .ft{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:8px}
+  .side{font-weight:900;padding:2px 8px;border-radius:7px}
+  .side.buy{background:#0b2a22;color:var(--up);border:1px solid #1d6b52}.side.sell{background:#2a0b13;color:var(--dn);border:1px solid #6b1d2c}
+  .flash{animation:flash .9s}
+  @keyframes flash{30%{box-shadow:0 0 26px 4px rgba(247,201,72,.5)}}
+  .foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);padding:0 2px}
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="hdr">
+    <div><div class="brand">⚡ LUCHO <b>TORMENTA</b> TRADING</div><div class="sub">2 bots operando el Nasdaq 100 en automático</div></div>
+    <div><div class="pill" id="live"><span class="dot"></span><span id="liveTxt">EN VIVO</span></div><div class="sub num" id="clock" style="text-align:right;margin-top:3px">--:--</div></div>
+  </div>
+  <div class="price"><span class="sub">NASDAQ 100 · <span id="sym">NDQUSD</span></span><span><span class="p num" id="price">—</span> <span class="num" id="chg"></span></span></div>
+  <div class="panel" id="P0"></div>
+  <div class="panel" id="P1"></div>
+  <div class="foot"><span>Bots automáticos en MT5 · lote fijo</span><span>No es consejo financiero</span></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=2)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const money=v=>(v>=0?'+$':'-$')+fmt(Math.abs(v),2);
+const fmtH=s=>new Date(s*1000).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Chicago'});
+const ESTADOS={FUERA_DE_HORARIO:['FUERA DE HORARIO','var(--mut)'],ARMANDO_RANGO:['ARMANDO RANGO','var(--cyan)'],BUSCANDO_BARRIDA:['BUSCANDO BARRIDA','var(--gold)'],
+  BUSCANDO_ENTRADA:['BUSCANDO ENTRADA','var(--vio)'],EN_OPERACION:['EN OPERACIÓN','var(--up)'],TP:['✅ TP ALCANZADO','var(--up)'],SL:['❌ STOP LOSS','var(--dn)'],
+  SIN_SETUP:['SIN SETUP HOY','var(--mut)'],DESCONECTADO:['BOT DESCONECTADO','var(--dn)'],ESPERANDO:['ESPERANDO DATOS','var(--mut)']};
+
+const params=new URLSearchParams(location.search);
+const BOTS=(params.get('bots')||'fibo,judas').split(',').slice(0,2).map(b=>b.replace(/[^a-z0-9_-]/gi,''));
+const NOMBRES={fibo:'Fibo Open PRO',judas:'Judas Swing'};
+const S=[null,null], last=['',''];
+
+// estructura de cada panel
+BOTS.forEach((b,k)=>{
+  $('P'+k).innerHTML=`<div class="ph"><span class="bn" id="n${k}">${esc(NOMBRES[b]||b)}</span><span class="bias" id="b${k}">—</span></div>
+    <div class="st" id="s${k}">ESPERANDO DATOS</div><div class="msg" id="m${k}"></div>
+    <div class="chk" id="c${k}"></div><canvas id="g${k}"></canvas><div class="ft" id="f${k}"></div>`;
+});
+
+function renderPanel(k){
+  const D=S[k]; if(!D) return; const d=D.digitos??2;
+  if(D.bot) $('n'+k).textContent=D.bot;
+  const b=D.sesgo||'NEUTRAL';
+  $('b'+k).innerHTML=b==='COMPRAS'?'<span class="up">▲ COMPRAS</span>':b==='VENTAS'?'<span class="dn">▼ VENTAS</span>':'<span class="mut">NEUTRAL</span>';
+  const e=ESTADOS[D.estado]||[D.estado||'—','var(--txt)'];
+  $('s'+k).textContent=e[0]; $('s'+k).style.color=e[1];
+  $('m'+k).textContent=D.mensaje||'';
+  if(D.estado!==last[k]){const p=$('P'+k);p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash');last[k]=D.estado;}
+  $('c'+k).innerHTML=(D.checklist||[]).slice(0,5).map(x=>{const c=x.ok===true?'ok':x.ok===false?'no':'wait',i=x.ok===true?'✔':x.ok===false?'✖':'⏳';
+    return `<div class="ck ${c}">${i} ${esc(x.nombre)}</div>`;}).join('');
+  const o=D.operacion, st=D.stats||{}, m=st.mes, hoy=st.hoy;
+  const izq=o?`<span><span class="side ${o.lado==='COMPRA'?'buy':'sell'}">${o.lado==='COMPRA'?'▲ COMPRA':'▼ VENTA'}</span> <span class="num">${fmt(o.entrada,d)}</span> <span class="dn num">SL ${fmt(o.sl,d)}</span> <span class="up num">TP ${fmt(o.tp,d)}</span></span><b class="num ${o.pnl>=0?'up':'dn'}">${money(o.pnl||0)}</b>`
+               :`<span class="mut">Sin operación abierta</span>`;
+  const der=`<span class="num mut">Hoy ${hoy?`<span class="up">${hoy.g}G</span>/<span class="dn">${hoy.p}P</span>`:'—'} · Mes ${m?`<span class="${m.pnl>=0?'up':'dn'}">${money(m.pnl)}</span>`:'—'}</span>`;
+  $('f'+k).innerHTML=o?izq:izq+der;
+  draw(k);
+}
+
+function renderTop(){
+  const D=S.find(x=>x&&x.precio); if(!D) return; const d=D.digitos??2;
+  $('sym').textContent=D.simbolo||'NDQUSD'; $('price').textContent=fmt(D.precio,d);
+  const ch=D.precio-(D.apertura_dia??D.precio);
+  $('chg').innerHTML=`<span class="${ch>=0?'up':'dn'}">${ch>=0?'▲':'▼'} ${fmt(Math.abs(ch),d)}</span>`;
+}
+
+function rr(cx,x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath();}
+function draw(k){
+  const D=S[k], cv=$('g'+k); if(!D||!D.velas||!D.velas.length) return;
+  const cx=cv.getContext('2d'), W=cv.offsetWidth, H=cv.offsetHeight; if(!W||!H) return;
+  const dpr=Math.max(2,devicePixelRatio||1); cv.width=W*dpr; cv.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
+  const d=D.digitos??2, N=40, V=D.velas.slice(-N), AX=66, PW=W-AX, top=4, bot=H-4, o=D.operacion;
+  let lo=Math.min(...V.map(v=>v[3])), hi=Math.max(...V.map(v=>v[2])); const span=hi-lo;
+  const lv=(D.niveles||[]).filter(n=>n.precio!=null && n.precio>lo-span*0.6 && n.precio<hi+span*0.6);
+  lv.forEach(n=>{lo=Math.min(lo,n.precio);hi=Math.max(hi,n.precio);});
+  if(o){lo=Math.min(lo,o.sl,o.tp);hi=Math.max(hi,o.sl,o.tp);}
+  const pad=(hi-lo)*0.07||1; lo-=pad; hi+=pad;
+  const Y=p=>top+(hi-p)/(hi-lo)*(bot-top), cw=PW/N, X=i=>i*cw+cw/2;
+  (D.fvg||[]).forEach(f=>{const i=V.findIndex(v=>v[0]>=f.t); if(i<0) return; cx.fillStyle=f.lado==='alcista'?'rgba(32,227,160,.13)':'rgba(255,77,109,.13)'; cx.fillRect(X(i)-cw/2,Y(f.alto),PW-(X(i)-cw/2),Y(f.bajo)-Y(f.alto));});
+  const tags=[];
+  const hl=(p,col,txt,dash)=>{if(p<lo||p>hi) return; const y=Y(p); cx.strokeStyle=col; cx.setLineDash(dash||[]); cx.lineWidth=1.2; cx.beginPath(); cx.moveTo(0,y); cx.lineTo(PW,y); cx.stroke(); cx.setLineDash([]); tags.push({y,col,txt,p});};
+  lv.forEach(n=>hl(n.precio,n.color||'#7f8db0',n.nombre,n.estilo==='punteada'?[4,4]:n.estilo==='guion'?[8,5]:[]));
+  if(o){hl(o.entrada,'#ffffff','ENTRADA',[2,3]);hl(o.sl,'#ff4d6d','SL');hl(o.tp,'#20e3a0','TP');}
+  V.forEach((v,i)=>{const [t,op,h,l,c]=v,up=c>=op,x=X(i),col=up?'#20e3a0':'#ff4d6d'; cx.strokeStyle=col; cx.lineWidth=1.1; cx.beginPath(); cx.moveTo(x,Y(h)); cx.lineTo(x,Y(l)); cx.stroke();
+    cx.fillStyle=col; cx.fillRect(x-cw*0.33,Y(Math.max(op,c)),cw*0.66,Math.max(1.2,Y(Math.min(op,c))-Y(Math.max(op,c))));});
+  (D.marcas||[]).forEach(m=>{const i=V.findIndex(v=>v[0]===m.t); if(i<0) return; const v=V[i],ar=m.arriba??true,x=X(i);
+    cx.font='bold 9.5px Segoe UI'; const w=cx.measureText(m.texto).width+8; const bx=Math.min(Math.max(2,x-w/2),PW-w-2), by=ar?Math.max(1,Y(v[2])-20):Math.min(H-15,Y(v[3])+5);
+    cx.fillStyle='rgba(6,10,19,.85)'; cx.strokeStyle=m.color||'#f7c948'; rr(cx,bx,by,w,14,4); cx.fill(); cx.stroke(); cx.fillStyle=m.color||'#f7c948'; cx.textAlign='center'; cx.fillText(m.texto,bx+w/2,by+10.5);});
+  const py=Y(D.precio); cx.strokeStyle='#3fd0ff'; cx.setLineDash([3,3]); cx.beginPath(); cx.moveTo(0,py); cx.lineTo(PW,py); cx.stroke(); cx.setLineDash([]);
+  tags.push({y:py,col:'#3fd0ff',txt:'PRECIO',p:D.precio,solid:true});
+  tags.sort((a,b)=>a.y-b.y); for(let j=1;j<tags.length;j++) if(tags[j].y-tags[j-1].y<19) tags[j].y=tags[j-1].y+19;
+  tags.forEach(g=>{const yy=Math.min(Math.max(g.y,9),H-10); cx.fillStyle=g.solid?g.col:'rgba(6,10,19,.9)'; cx.strokeStyle=g.col; rr(cx,PW+2,yy-9,AX-4,18,4); cx.fill(); cx.stroke();
+    cx.fillStyle=g.solid?'#04121a':g.col; cx.textAlign='left'; cx.font='bold 7.5px Segoe UI'; cx.fillText(String(g.txt).slice(0,13),PW+5,yy-1.5); cx.font='bold 8.5px Segoe UI'; cx.fillText(fmt(g.p,d),PW+5,yy+7.5);});
+}
+
+function fit(){const s=Math.min(innerWidth/540,innerHeight/960); $('root').style.transform='scale('+s+')'; document.body.style.width=540*s+'px'; document.body.style.height=960*s+'px'; draw(0); draw(1);}
+addEventListener('resize',fit);
+setInterval(()=>{$('clock').textContent=new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'America/Chicago'})+' Texas';},500);
+
+function setPill(m){const p=$('live'); p.className='pill'+(m==='demo'?' demo':m==='off'?' off':''); $('liveTxt').textContent=m==='demo'?'DEMO':m==='off'?'SIN SEÑAL':'EN VIVO';}
+
+// ---------- datos en vivo ----------
+let anyLive=false, demo=false;
+async function poll(){
+  let ok=0;
+  for(let k=0;k<BOTS.length;k++){
+    try{
+      const r=await fetch('/estado?bot='+BOTS[k],{cache:'no-store'}); if(!r.ok) throw 0;
+      const j=await r.json();
+      if(j.vacio){ S[k]=S[k]||{estado:'ESPERANDO',mensaje:'Este bot todavía no manda datos.'}; renderPanel(k); continue; }
+      const edad=(j.ahora||0)-(j.recibido||0);
+      if(edad>30){ j.estado='DESCONECTADO'; j.mensaje='No llegan datos desde hace '+Math.round(edad)+' s. Revisa MT5.'; } else ok++;
+      S[k]=j; anyLive=true; renderPanel(k);
+    }catch(e){ if(!anyLive){ startDemo(); return; } }
+  }
+  renderTop(); setPill(ok>0?'vivo':'off');
+}
+
+// ---------- demo (cuando no hay servidor) ----------
+function startDemo(){
+  if(demo) return; demo=true; setPill('demo');
+  let t0=Math.floor(Date.now()/1000/300)*300-40*300, p=25900, V=[];
+  for(let i=0;i<40;i++){const o=p; p+=(Math.random()-.47)*10; V.push([t0+i*300,o,Math.max(o,p)+Math.random()*5,Math.min(o,p)-Math.random()*5,p]);}
+  const hi=Math.max(...V.map(v=>v[2])), lo=Math.min(...V.map(v=>v[3]));
+  setInterval(()=>{
+    const v=V[V.length-1]; v[4]+= (Math.random()-.5)*4; v[2]=Math.max(v[2],v[4]); v[3]=Math.min(v[3],v[4]);
+    if(Math.random()<0.04){V.push([v[0]+300,v[4],v[4],v[4],v[4]]); V.shift();}
+    const base={simbolo:'NDQUSD',digitos:2,precio:v[4],apertura_dia:25880,tf:'5 min',velas:V.map(x=>x.slice()),fvg:[]};
+    S[0]={...base,bot:'Fibo Open PRO',estado:'BUSCANDO_ENTRADA',sesgo:'VENTAS',mensaje:'Liquidez tomada. Espera MSS + OB, IFVG o quiebre del 0.382 para vender.',
+      checklist:[{nombre:'Londres',ok:true},{nombre:'Sesgo 50%',ok:true},{nombre:'Barrida',ok:true},{nombre:'Fibo 0.382',ok:null},{nombre:'Ventana',ok:true}],
+      niveles:[{nombre:'LONDRES ALTO',precio:hi-3,color:'#ff9f43',estilo:'guion'},{nombre:'LONDRES 50%',precio:(hi+lo)/2,color:'#a78bfa',estilo:'punteada'}],
+      marcas:[{t:V[30][0],texto:'BARRIDA',color:'#f7c948',arriba:true}],operacion:null,stats:{hoy:{g:1,p:0,pnl:48},mes:{g:12,p:7,pnl:610}}};
+    S[1]={...base,bot:'Judas Swing',estado:'EN_OPERACION',sesgo:'COMPRAS',mensaje:'COMPRA ENVOLVENTE activa. SL por ATR de la vela de 7 AM y TP 1:2.',
+      checklist:[{nombre:'Londres',ok:true},{nombre:'7 AM dentro',ok:true},{nombre:'Manipulación',ok:true},{nombre:'Envolvente',ok:true},{nombre:'Ventana',ok:true}],
+      niveles:[{nombre:'LONDRES BAJO',precio:lo+3,color:'#ff9f43',estilo:'guion'}],marcas:[{t:V[33][0],texto:'▲ COMPRA',color:'#ffffff',arriba:false}],
+      operacion:{lado:'COMPRA',entrada:V[33][4],sl:V[33][4]-25,tp:V[33][4]+50,lotes:0.01,pnl:+(v[4]-V[33][4]).toFixed(2)},stats:{hoy:{g:0,p:0,pnl:0},mes:{g:6,p:4,pnl:220}}};
+    renderPanel(0); renderPanel(1); renderTop();
+  },500);
+}
+
+fit(); poll(); setInterval(()=>{ if(!demo) poll(); },1000);
+}
+</script>
+</body>
+</html>

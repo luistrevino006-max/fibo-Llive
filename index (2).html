@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Fibo Open en vivo · Lucho Tormenta Trading</title>
+<meta name="claude:search" content="Pantalla vertical en vivo de un bot de trading automático del Nasdaq 100 para transmitir en TikTok. Muestra el precio, el sesgo del día, el estado del bot con su lista de condiciones, un gráfico de velas de 3 minutos con niveles del rango de Londres, barridas y FVG, la operación abierta con SL y TP, estadísticas y un diario de eventos. Tema oscuro tipo panel de streaming; trae un modo demo con datos simulados.">
+
+<style>
+  :root{
+    --bg:#060a13; --card:#0c1322; --card2:#0f1829; --line:#1c2a44; --txt:#e8eefc; --mut:#7f8db0;
+    --up:#20e3a0; --dn:#ff4d6d; --gold:#f7c948; --cyan:#3fd0ff; --vio:#a78bfa;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden}
+  #root{width:540px;height:960px;padding:12px;display:flex;flex-direction:column;gap:8px;transform-origin:0 0;
+        background:radial-gradient(120% 60% at 50% 0%,#0f1d3a 0%,var(--bg) 60%)}
+  .num{font-variant-numeric:tabular-nums}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+  /* header */
+  .hdr{display:flex;justify-content:space-between;align-items:center}
+  .brand{font-weight:900;font-size:19px;letter-spacing:.02em}
+  .brand b{color:var(--gold)}
+  .sub{font-size:11.5px;color:var(--mut);margin-top:1px}
+  .pill{display:flex;align-items:center;gap:6px;font-weight:800;font-size:12px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:#0b1220}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dn);box-shadow:0 0 10px var(--dn);animation:blink 1.2s infinite}
+  .pill.demo .dot{background:var(--gold);box-shadow:0 0 10px var(--gold)}
+  .pill.off .dot{background:var(--mut);box-shadow:none;animation:none}
+  @keyframes blink{50%{opacity:.25}}
+  .clock{font-size:12px;color:var(--mut);text-align:right;margin-top:4px}
+  /* price row */
+  .row{display:flex;gap:8px}
+  .price{font-size:40px;font-weight:900;line-height:1.05;letter-spacing:-.01em}
+  .chg{font-size:14px;font-weight:700}
+  .bias{font-size:26px;font-weight:900;line-height:1.1}
+  .up{color:var(--up)} .dn{color:var(--dn)} .gold{color:var(--gold)} .mut{color:var(--mut)}
+  /* status */
+  .state{font-size:30px;font-weight:900;letter-spacing:.01em;line-height:1.05}
+  .msg{font-size:14px;line-height:1.3;margin-top:4px;color:#cfd8ee;min-height:36px}
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:8px}
+  .step{border:1px solid var(--line);border-radius:9px;padding:6px 4px;text-align:center;font-size:10.5px;line-height:1.15;color:var(--mut);background:#0a1120;min-height:52px}
+  .step .ic{font-size:15px;display:block;margin-bottom:2px}
+  .step.ok{border-color:#1d6b52;color:#bff5e2;background:#0b2a22}
+  .step.wait{border-color:#6b5a1d;color:#f7e7b0;background:#2a230b}
+  .step.no{border-color:#6b1d2c;color:#ffc2cd;background:#2a0b13}
+  /* chart */
+  .chartcard{flex:1;display:flex;flex-direction:column;min-height:0;padding:8px 8px 6px}
+  .charthdr{display:flex;justify-content:space-between;align-items:center;padding:0 4px 4px}
+  .tf{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;background:#12324a;color:var(--cyan)}
+  #chart{flex:1;width:100%;min-height:0;display:block}
+  /* trade */
+  .trade{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center}
+  .side{font-size:22px;font-weight:900;padding:6px 12px;border-radius:10px;text-align:center}
+  .side.buy{background:#0b2a22;color:var(--up);border:1px solid #1d6b52}
+  .side.sell{background:#2a0b13;color:var(--dn);border:1px solid #6b1d2c}
+  .tv{display:flex;justify-content:space-between;font-size:13px}
+  .tv span:first-child{color:var(--mut)}
+  .pnl{font-size:24px;font-weight:900}
+  .bar{position:relative;height:9px;border-radius:9px;background:linear-gradient(90deg,#4a1220,#1c2a44 50%,#0f3d2e);margin-top:6px}
+  .bar i{position:absolute;top:-3px;width:4px;height:15px;border-radius:3px;background:#fff;box-shadow:0 0 8px #fff;transition:left .4s}
+  .empty{font-size:14px;color:var(--mut);text-align:center;padding:10px 0}
+  /* stats */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .st{background:#0a1120;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+  .st .v{font-size:17px;font-weight:900;margin-top:2px}
+  .st .s{font-size:11px}
+  .last{display:flex;gap:4px;margin-top:6px;align-items:center}
+  .last b{width:16px;height:16px;border-radius:5px;display:inline-block}
+  .last b.g{background:var(--up)} .last b.p{background:var(--dn)}
+  /* feed */
+  .feed{font-size:12.5px;line-height:1.45;max-height:82px;overflow:hidden}
+  .feed div{display:flex;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .feed .t{color:var(--mut);flex:none}
+  .foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);padding:0 2px}
+  .flash{animation:flash .9s}
+  @keyframes flash{0%{box-shadow:0 0 0 0 rgba(247,201,72,.0)}30%{box-shadow:0 0 28px 4px rgba(247,201,72,.55)}100%{box-shadow:0 0 0 0 rgba(247,201,72,0)}}
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="hdr">
+    <div>
+      <div class="brand">⚡ LUCHO <b>TORMENTA</b> TRADING</div>
+      <div class="sub">Bot <b id="botName">Fibo Open PRO</b> · Nasdaq 100 · operando en automático</div>
+    </div>
+    <div>
+      <div class="pill" id="live"><span class="dot"></span><span id="liveTxt">EN VIVO</span></div>
+      <div class="clock num" id="clock">--:--:--</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card" style="flex:1.25">
+      <div class="lbl">Nasdaq 100 · <span id="sym">NDQUSD</span></div>
+      <div class="price num" id="price">—</div>
+      <div class="chg num" id="chg">—</div>
+    </div>
+    <div class="card" style="flex:1">
+      <div class="lbl">Sesgo del día</div>
+      <div class="bias" id="bias">—</div>
+      <div class="sub" id="biasWhy">—</div>
+    </div>
+  </div>
+
+  <div class="card" id="stateCard">
+    <div class="lbl">Qué está haciendo el bot</div>
+    <div class="state" id="state">CONECTANDO…</div>
+    <div class="msg" id="msg">Esperando datos del bot.</div>
+    <div class="steps" id="steps"></div>
+  </div>
+
+  <div class="card chartcard">
+    <div class="charthdr">
+      <div class="lbl">Lo que ve el bot</div>
+      <div class="tf" id="tf">3 MIN</div>
+    </div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="card" id="tradeCard">
+    <div class="lbl" style="margin-bottom:6px">Operación</div>
+    <div id="trade"></div>
+  </div>
+
+  <div class="stats">
+    <div class="st"><div class="lbl">Hoy</div><div class="v num" id="sHoy">—</div><div class="s num" id="sHoyP">—</div></div>
+    <div class="st"><div class="lbl">Semana</div><div class="v num" id="sSem">—</div><div class="s num" id="sSemP">—</div></div>
+    <div class="st"><div class="lbl">Mes</div><div class="v num" id="sMes">—</div><div class="s num" id="sMesP">—</div></div>
+    <div class="st"><div class="lbl">Acierto</div><div class="v num" id="sWr">—</div><div class="s" id="sWrS">del mes</div></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl" style="display:flex;justify-content:space-between"><span>Diario del bot</span><span class="last" id="last"></span></div>
+    <div class="feed" id="feed" style="margin-top:4px"></div>
+  </div>
+
+  <div class="foot"><span>Bot automático en MT5 · solo Nasdaq · lote fijo</span><span>No es consejo financiero</span></div>
+</div>
+
+<script>
+/* ---------- escala: diseño 540x960 que llena la ventana (OBS 1080x1920 → x2) ---------- */
+function fit(){
+  const s=Math.min(innerWidth/540, innerHeight/960);
+  const r=document.getElementById('root');
+  r.style.transform='scale('+s+')';
+  document.body.style.width=(540*s)+'px'; document.body.style.height=(960*s)+'px';
+  draw();
+}
+addEventListener('resize',fit);
+
+const $=id=>document.getElementById(id);
+const fmt=(v,d=2)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>(v>=0?'+$':'-$')+fmt(Math.abs(v),2);
+
+const ESTADOS={
+  FUERA_DE_HORARIO:{t:'FUERA DE HORARIO',c:'var(--mut)'},
+  ARMANDO_RANGO:{t:'ARMANDO RANGO',c:'var(--cyan)'},
+  BUSCANDO_BARRIDA:{t:'BUSCANDO BARRIDA',c:'var(--gold)'},
+  BUSCANDO_ENTRADA:{t:'BUSCANDO ENTRADA',c:'var(--vio)'},
+  EN_OPERACION:{t:'EN OPERACIÓN',c:'var(--up)'},
+  TP:{t:'✅ TP ALCANZADO',c:'var(--up)'},
+  SL:{t:'❌ STOP LOSS',c:'var(--dn)'},
+  SIN_SETUP:{t:'SIN SETUP HOY',c:'var(--mut)'},
+  DESCONECTADO:{t:'BOT DESCONECTADO',c:'var(--dn)'}
+};
+
+let S=null, lastState='', lastTradeKey='';
+
+function render(){
+  if(!S) return;
+  const d=S.digitos??2;
+  $('sym').textContent=S.simbolo||'NDQUSD';
+  if(S.bot) $('botName').textContent=S.bot;
+  $('price').textContent=fmt(S.precio,d);
+  const ch=S.precio-(S.apertura_dia??S.precio), chp=S.apertura_dia?ch/S.apertura_dia*100:0;
+  $('chg').innerHTML=`<span class="${ch>=0?'up':'dn'}">${ch>=0?'▲':'▼'} ${fmt(Math.abs(ch),d)} (${fmt(Math.abs(chp),2)}%)</span> <span class="mut">vs apertura</span>`;
+  const b=S.sesgo||'NEUTRAL';
+  $('bias').innerHTML= b==='COMPRAS'?'<span class="up">▲ COMPRAS</span>': b==='VENTAS'?'<span class="dn">▼ VENTAS</span>':'<span class="mut">NEUTRAL</span>';
+  $('biasWhy').textContent=S.sesgo_motivo||'';
+
+  const e=ESTADOS[S.estado]||{t:S.estado||'—',c:'var(--txt)'};
+  $('state').textContent=e.t; $('state').style.color=e.c;
+  $('msg').textContent=S.mensaje||'';
+  if(S.estado!==lastState){ const c=$('stateCard'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); lastState=S.estado; }
+
+  $('steps').innerHTML=(S.checklist||[]).map(x=>{
+    const cl=x.ok===true?'ok':x.ok===false?'no':'wait', ic=x.ok===true?'✔':x.ok===false?'✖':'⏳';
+    return `<div class="step ${cl}"><span class="ic">${ic}</span>${esc(x.nombre)}</div>`;}).join('');
+
+  $('tf').textContent=(S.tf||'3 MIN').toUpperCase();
+
+  const o=S.operacion;
+  if(o){
+    const buy=o.lado==='COMPRA';
+    const span=Math.abs(o.tp-o.sl)||1;
+    const pos=Math.max(0,Math.min(1, buy?(S.precio-o.sl)/span:(o.sl-S.precio)/span));
+    $('trade').innerHTML=`<div class="trade">
+      <div class="side ${buy?'buy':'sell'}">${buy?'▲ COMPRA':'▼ VENTA'}</div>
+      <div><div class="tv"><span>Ganancia en vivo</span><span class="pnl num ${o.pnl>=0?'up':'dn'}">${money(o.pnl||0)}</span></div></div>
+      <div class="tv num" style="grid-column:1/3;gap:10px">
+        <span>Entrada <b style="color:var(--txt)">${fmt(o.entrada,d)}</b></span>
+        <span class="dn">SL ${fmt(o.sl,d)}</span><span class="up">TP ${fmt(o.tp,d)}</span>
+        <span class="mut">${o.lotes??0.01} lote</span></div>
+      <div style="grid-column:1/3"><div class="bar"><i style="left:calc(${(pos*100).toFixed(1)}% - 2px)"></i></div>
+      <div class="tv" style="font-size:10.5px;margin-top:2px"><span class="dn">◀ Stop</span><span class="up">Objetivo ▶</span></div></div>
+    </div>`;
+  } else {
+    $('trade').innerHTML=`<div class="empty">Sin operación abierta · el bot espera su setup</div>`;
+  }
+
+  const st=S.stats||{};
+  const put=(id,x)=>{ if(!x){$(id).textContent='—';$(id+'P').textContent='';return;}
+    $(id).innerHTML=`<span class="up">${x.g}G</span> · <span class="dn">${x.p}P</span>`;
+    $(id+'P').innerHTML=`<span class="${x.pnl>=0?'up':'dn'}">${money(x.pnl)}</span>`; };
+  put('sHoy',st.hoy); put('sSem',st.semana); put('sMes',st.mes);
+  const m=st.mes; $('sWr').textContent= m&&(m.g+m.p)>0? Math.round(m.g/(m.g+m.p)*100)+'%':'—';
+  $('last').innerHTML=(st.ultimas||[]).slice(-10).map(r=>`<b class="${r==='G'?'g':'p'}"></b>`).join('');
+
+  $('feed').innerHTML=(S.eventos||[]).slice(-4).reverse().map(ev=>{
+    const col=ev.tipo==='bueno'?'up':ev.tipo==='malo'?'dn':ev.tipo==='aviso'?'gold':'';
+    return `<div><span class="t num">${ev.t?fmtH(ev.t):ev.hora}</span><span class="${col}">${esc(ev.texto)}</span></div>`;}).join('');
+
+  draw();
+}
+
+/* ---------- gráfico ---------- */
+const cv=$('chart'), cx=cv.getContext('2d');
+function draw(){
+  if(!S||!S.velas||!S.velas.length) return;
+  const r=cv.getBoundingClientRect(), dpr=Math.max(2,devicePixelRatio||1);
+  const sc=r.width/cv.offsetWidth||1;
+  const W=cv.offsetWidth, H=cv.offsetHeight; if(!W||!H) return;
+  cv.width=W*dpr; cv.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
+  const d=S.digitos??2, V=S.velas.slice(-48), AX=74, PW=W-AX, top=8, bot=H-16;
+  const lv=(S.niveles||[]).filter(n=>n.precio!=null);
+  const o=S.operacion;
+  let lo=Math.min(...V.map(v=>v[3])), hi=Math.max(...V.map(v=>v[2]));
+  const near=x=>x>lo-(hi-lo)*0.6 && x<hi+(hi-lo)*0.6;
+  lv.forEach(n=>{ if(near(n.precio)){lo=Math.min(lo,n.precio);hi=Math.max(hi,n.precio);} });
+  if(o){lo=Math.min(lo,o.sl,o.tp);hi=Math.max(hi,o.sl,o.tp);}
+  const pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad;
+  const Y=p=>top+(hi-p)/(hi-lo)*(bot-top);
+  const cw=PW/48, X=i=>i*cw+cw/2;
+
+  // grid
+  cx.strokeStyle='#14203a'; cx.lineWidth=1; cx.font='10px Segoe UI,system-ui'; cx.fillStyle='#5d6b8c';
+  for(let k=0;k<=4;k++){ const p=lo+(hi-lo)*k/4, y=Y(p); cx.beginPath(); cx.moveTo(0,y); cx.lineTo(PW,y); cx.stroke(); }
+  // hora eje x
+  cx.fillStyle='#5d6b8c'; cx.textAlign='center';
+  V.forEach((v,i)=>{ if(i%12===6){ cx.fillText(fmtH(v[0]),X(i),H-3);} });
+
+  // FVG
+  (S.fvg||[]).forEach(f=>{ const i=V.findIndex(v=>v[0]>=f.t); if(i<0) return;
+    const y1=Y(f.alto), y2=Y(f.bajo);
+    cx.fillStyle=f.lado==='alcista'?'rgba(32,227,160,.13)':'rgba(255,77,109,.13)';
+    cx.fillRect(X(i)-cw/2,y1,PW-(X(i)-cw/2),y2-y1);
+    cx.fillStyle=f.lado==='alcista'?'#20e3a0':'#ff4d6d'; cx.textAlign='left'; cx.font='bold 10px Segoe UI'; cx.fillText('FVG',X(i)-cw/2+3,y1+11);
+  });
+
+  // niveles
+  const tags=[];
+  const hl=(p,col,txt,dash)=>{ if(p<lo||p>hi) return; const y=Y(p);
+    cx.strokeStyle=col; cx.setLineDash(dash||[]); cx.lineWidth=1.3; cx.beginPath(); cx.moveTo(0,y); cx.lineTo(PW,y); cx.stroke(); cx.setLineDash([]);
+    tags.push({y,col,txt,p}); };
+  lv.forEach(n=>hl(n.precio,n.color||'#7f8db0',n.nombre,n.estilo==='punteada'?[4,4]:n.estilo==='guion'?[8,5]:[]));
+  if(o){ hl(o.entrada,'#ffffff','ENTRADA',[2,3]); hl(o.sl,'#ff4d6d','SL',[]); hl(o.tp,'#20e3a0','TP',[]); }
+
+  // velas
+  V.forEach((v,i)=>{ const [t,op,h,l,c]=v, up=c>=op, x=X(i), col=up?'#20e3a0':'#ff4d6d';
+    cx.strokeStyle=col; cx.lineWidth=1.2; cx.beginPath(); cx.moveTo(x,Y(h)); cx.lineTo(x,Y(l)); cx.stroke();
+    const y1=Y(Math.max(op,c)), y2=Y(Math.min(op,c));
+    cx.fillStyle=col; cx.globalAlpha=up?.9:.9; cx.fillRect(x-cw*0.33,y1,cw*0.66,Math.max(1.2,y2-y1)); cx.globalAlpha=1; });
+
+  // marcas
+  (S.marcas||[]).forEach(m=>{ const i=V.findIndex(v=>v[0]===m.t); if(i<0) return;
+    const v=V[i], arriba=m.arriba??true, x=X(i), y=arriba?Y(v[2])-8:Y(v[3])+8;
+    const col=m.color||'#f7c948'; cx.font='bold 10.5px Segoe UI'; const w=cx.measureText(m.texto).width+10;
+    let bx=Math.min(Math.max(2,x-w/2),PW-w-2), by=arriba?y-16:y;
+    cx.fillStyle='rgba(6,10,19,.85)'; cx.strokeStyle=col; cx.lineWidth=1;
+    roundRect(bx,by,w,16,4); cx.fill(); cx.stroke();
+    cx.fillStyle=col; cx.textAlign='center'; cx.fillText(m.texto,bx+w/2,by+11.5);
+    cx.beginPath(); cx.moveTo(x,arriba?by+16:by); cx.lineTo(x,arriba?Y(v[2])-1:Y(v[3])+1); cx.stroke(); });
+
+  // precio actual
+  const py=Y(S.precio);
+  cx.strokeStyle='#3fd0ff'; cx.setLineDash([3,3]); cx.beginPath(); cx.moveTo(0,py); cx.lineTo(PW,py); cx.stroke(); cx.setLineDash([]);
+  tags.push({y:py,col:'#3fd0ff',txt:'PRECIO',p:S.precio,solid:true});
+
+  // etiquetas eje derecho sin encimarse
+  tags.sort((a,b)=>a.y-b.y); for(let k=1;k<tags.length;k++){ if(tags[k].y-tags[k-1].y<22) tags[k].y=tags[k-1].y+22; }
+  tags.forEach(g=>{ const yy=Math.min(Math.max(g.y,10),H-12);
+    cx.fillStyle=g.solid?g.col:'rgba(6,10,19,.9)'; cx.strokeStyle=g.col; roundRect(PW+2,yy-10,AX-4,20,4); cx.fill(); cx.stroke();
+    cx.fillStyle=g.solid?'#04121a':g.col; cx.textAlign='left';
+    cx.font='bold 8.5px Segoe UI'; cx.fillText(g.txt,PW+6,yy-1.5);
+    cx.font='bold 9.5px Segoe UI'; cx.fillText(fmt(g.p,d),PW+6,yy+8.5); });
+}
+function roundRect(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath();}
+function fmtH(sec){ return new Date(sec*1000).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Chicago'}); }
+
+/* ---------- reloj ---------- */
+setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'America/Chicago'})+' Texas'; },500);
+
+/* ---------- datos: en vivo desde el servidor o demo ---------- */
+const params=new URLSearchParams(location.search);
+const BOT=(params.get('bot')||'').replace(/[^a-z0-9_-]/gi,'');
+const API=params.get('api')||('/estado'+(BOT?'?bot='+BOT:''));
+const NOMBRES={fibo:'Fibo Open PRO',judas:'Judas Swing'};
+$('botName').textContent=NOMBRES[BOT||'fibo']||BOT;
+let modo='conectando';
+function setPill(m){ const p=$('live'); p.className='pill'+(m==='demo'?' demo':m==='off'?' off':''); $('liveTxt').textContent=m==='demo'?'DEMO':m==='off'?'SIN SEÑAL':'EN VIVO'; }
+
+async function poll(){
+  try{
+    const r=await fetch(API,{cache:'no-store'}); if(!r.ok) throw 0;
+    const j=await r.json(); if(j.vacio) throw 1;
+    modo='vivo';
+    const edad=(j.ahora||0)-(j.recibido||0);
+    if(edad>30){ j.estado='DESCONECTADO'; j.mensaje='No llegan datos del bot desde hace '+Math.round(edad)+' s. Revisa MT5.'; setPill('off'); } else setPill('vivo');
+    S=j; render();
+  }catch(e){ if(modo!=='vivo' && !params.get('api')) startDemo(); else setPill('off'); }
+}
+
+/* ---------- DEMO: simula una mañana del bot Fibo Open ---------- */
+let demoOn=false;
+function startDemo(){
+  if(demoOn) return; demoOn=true; modo='demo'; setPill('demo');
+  const L={alto:25962.5,bajo:25781.0}; L.m=(L.alto+L.bajo)/2; const H1={alto:25936.0,bajo:25858.0};
+  let t0=Math.floor(Date.now()/1000/180)*180-47*180, p=25898, velas=[];
+  for(let i=0;i<47;i++){ const o=p; p+= (Math.random()-.45)*9; const c=p; velas.push([t0+i*180,o,Math.max(o,c)+Math.random()*5,Math.min(o,c)-Math.random()*5,c]); }
+  p=Math.min(p,25915); velas[46][4]=p;
+  let step=0, tick=0, trade=null, marcas=[], fvg=[], eventos=[], stats={hoy:{g:1,p:0,pnl:58.4},semana:{g:4,p:2,pnl:212.7},mes:{g:13,p:7,pnl:684.2},ultimas:['G','P','G','G','P','G','G','G','P','G']};
+  const hm=()=>new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Chicago'});
+  const ev=(texto,tipo)=>{eventos.push({hora:hm(),texto,tipo}); if(eventos.length>20) eventos.shift();};
+  ev('Rango de Londres listo: '+fmt(L.bajo)+' – '+fmt(L.alto),'');
+  ev('Precio arriba del 50% → el bot solo busca VENTAS','aviso');
+  let target=25928, estado='BUSCANDO_BARRIDA', resultT=0;
+  function newCandle(){ const last=velas[velas.length-1], o=last[4]; velas.push([last[0]+180,o,o,o,o]); if(velas.length>60) velas.shift(); step++;
+    if(estado==='BUSCANDO_BARRIDA') target=Math.min(H1.alto-3,25915+step*2.5);
+    if(step===6&&estado==='BUSCANDO_BARRIDA'){ target=H1.alto+7; estado='BARRIENDO'; }
+  }
+  function onClose(){ const v=velas[velas.length-1];
+    if(estado==='BARRIENDO'){ v[2]=Math.max(v[2],H1.alto+7.5); v[4]=H1.alto-6; v[1]=Math.min(v[1],v[4]-2);
+      marcas.push({t:v[0],texto:'BARRIDA 1H',color:'#f7c948',arriba:true}); ev('Barrida del alto de 1H ('+fmt(H1.alto)+') y cierre adentro','aviso'); estado='BUSCANDO_ENTRADA'; target=H1.alto-14; }
+    else if(estado==='BUSCANDO_ENTRADA' && step>=9){ const a=velas[velas.length-3]; const top=a[3], botm=v[2];
+      if(botm<top){ fvg.push({t:v[0],alto:top,bajo:botm,lado:'bajista'}); }
+      else { fvg.push({t:v[0],alto:v[2]+6,bajo:v[2],lado:'bajista'}); }
+      marcas.push({t:v[0],texto:'FVG + QUIEBRE',color:'#ff4d6d',arriba:false}); ev('Quiebre de línea de tendencia 3m con FVG bajista','aviso');
+      const e=v[4]; trade={lado:'VENTA',entrada:e,sl:+(e+30).toFixed(2),tp:+(e-50).toFixed(2),lotes:0.01,pnl:0};
+      marcas.push({t:v[0],texto:'▼ ENTRADA',color:'#ffffff',arriba:true}); ev('VENTA en '+fmt(e)+' · SL '+fmt(trade.sl)+' · TP '+fmt(trade.tp),'malo');
+      estado='EN_OPERACION'; target=trade.tp-4; }
+  }
+  setInterval(()=>{
+    tick++;
+    const v=velas[velas.length-1];
+    if(estado==='TP'){ resultT++; if(resultT>10){ // reinicia el escenario
+        estado='BUSCANDO_BARRIDA'; step=0; marcas=[]; fvg=[]; trade=null; target=25920; ev('Nuevo ciclo: el bot vuelve a buscar barrida',''); } }
+    // movimiento hacia el objetivo con ruido
+    const pull=(target-v[4])*(estado==="EN_OPERACION"?0.025:0.1), noise=(Math.random()-.5)*4.2;
+    v[4]=+(v[4]+pull+noise).toFixed(2); v[2]=Math.max(v[2],v[4]); v[3]=Math.min(v[3],v[4]);
+    if(trade){ trade.pnl=+((trade.entrada-v[4])*1).toFixed(2);
+      if(v[4]<=trade.tp){ v[4]=trade.tp; v[3]=Math.min(v[3],trade.tp); estado='TP'; resultT=0;
+        stats.hoy.g++; stats.hoy.pnl+=50; stats.semana.g++; stats.semana.pnl+=50; stats.mes.g++; stats.mes.pnl+=50; stats.ultimas.push('G');
+        ev('TP alcanzado: +$50.00','bueno'); trade=null; target=v[4]+3; } }
+    if(tick%10===0){ onClose(); newCandle(); }
+    const est=estado==='BARRIENDO'?'BUSCANDO_BARRIDA':estado;
+    const msgs={BUSCANDO_BARRIDA:'El precio está arriba del 50% de Londres. El bot espera que barra el alto de la vela de 7 am ('+fmt(H1.alto)+') y cierre adentro.',
+      BUSCANDO_ENTRADA:'Liquidez tomada. Ahora espera el quiebre de la línea de tendencia en 3 minutos con un FVG para vender.',
+      EN_OPERACION:'Venta activa. Stop arriba de la barrida y objetivo hacia el 50% de Londres.',
+      TP:'Objetivo alcanzado. El bot cerró la operación con ganancia.'};
+    S={simbolo:'NDQUSD',digitos:2,precio:v[4],apertura_dia:25872.4,sesgo:'VENTAS',sesgo_motivo:'Precio arriba del 50% de Londres',
+      estado:est,mensaje:msgs[est],tf:'3 min',
+      checklist:[{nombre:'Rango Londres 2–8 am',ok:true},{nombre:'Precio vs 50%',ok:true},
+        {nombre:'Barrida vela 7 am',ok:est==='BUSCANDO_BARRIDA'?null:true},
+        {nombre:'Quiebre 3m + FVG',ok:(est==='EN_OPERACION'||est==='TP')?true:null},
+        {nombre:'Ventana 8:00–9:00',ok:true}],
+      niveles:[{nombre:'LONDRES ALTO',precio:L.alto,color:'#ff9f43',estilo:'guion'},{nombre:'LONDRES 50%',precio:L.m,color:'#a78bfa',estilo:'punteada'},
+        {nombre:'LONDRES BAJO',precio:L.bajo,color:'#ff9f43',estilo:'guion'},{nombre:'ALTO 7 AM',precio:H1.alto,color:'#f7c948'},{nombre:'BAJO 7 AM',precio:H1.bajo,color:'#f7c948'}],
+      velas:velas.map(x=>x.slice()),marcas,fvg,operacion:trade?{...trade}:null,stats:JSON.parse(JSON.stringify(stats)),eventos:eventos.slice()};
+    render();
+  },400);
+}
+
+fit();
+poll(); setInterval(()=>{ if(modo!=='demo') poll(); },1000);
+</script>
+</body>
+</html>
