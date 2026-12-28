@@ -60,6 +60,11 @@
   .bar{position:relative;height:9px;border-radius:9px;background:linear-gradient(90deg,#4a1220,#1c2a44 50%,#0f3d2e);margin-top:6px}
   .bar i{position:absolute;top:-3px;width:4px;height:15px;border-radius:3px;background:#fff;box-shadow:0 0 8px #fff;transition:left .4s}
   .empty{font-size:14px;color:var(--mut);text-align:center;padding:10px 0}
+  .pos{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:center;padding:6px 8px;border:1px dashed var(--line);border-radius:10px;margin-top:5px}
+  .pos.act{border-style:solid;border-color:var(--gold);box-shadow:0 0 14px rgba(247,201,72,.25)}
+  .pos .sd{font-size:15px;font-weight:900;padding:4px 9px;border-radius:8px}
+  .pos .g{font-size:12.5px;color:#cfd8ee;line-height:1.25}
+  .pos .nums{grid-column:1/3;display:flex;gap:12px;font-size:12px}
   /* stats */
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
   .st{background:#0a1120;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
@@ -207,7 +212,11 @@ function render(){
       <div class="tv" style="font-size:10.5px;margin-top:2px"><span class="dn">◀ Stop</span><span class="up">Objetivo ▶</span></div></div>
     </div>`;
   } else {
-    $('trade').innerHTML=`<div class="empty">Sin operación abierta · el bot espera su setup</div>`;
+    const P=S.posibles||[];
+    $('trade').innerHTML = P.length ? `<div class="lbl" style="color:var(--gold)">Posibles entradas</div>` + P.map(x=>{const b=x.lado==='COMPRA';
+      return `<div class="pos ${x.activa?'act':''}"><span class="sd ${b?'side buy':'side sell'}">${b?'▲ COMPRA':'▼ VENTA'}</span><span class="g">${x.activa?'⚡ ':''}${esc(x.gatillo)}</span>
+      <div class="nums num"><span>Entrada ≈ <b>${fmt(x.entrada,d)}</b></span><span class="dn">SL ≈ ${fmt(x.sl,d)}</span><span class="up">TP ≈ ${fmt(x.tp,d)}</span></div></div>`;}).join('')
+      : `<div class="empty">Sin operación abierta · el bot espera su setup</div>`;
   }
 
   const st=S.stats||{};
@@ -251,6 +260,15 @@ function draw(){
   cx.fillStyle='#5d6b8c'; cx.textAlign='center';
   V.forEach((v,i)=>{ if(i%12===6){ cx.fillText(fmtH(v[0]),X(i),H-3);} });
 
+  // perfil de volumen (barras horizontales desde la derecha del gráfico)
+  const pf=S.perfil;
+  if(pf&&pf.niveles&&pf.niveles.length>1){
+    const N=pf.niveles, vmax=Math.max(...N.map(n=>n[1]))||1, stp=Math.abs(N[1][0]-N[0][0])||1, maxW=PW*0.3;
+    N.forEach(([p,v])=>{ const y1=Y(p+stp/2), y2=Y(p-stp/2), w=v/vmax*maxW; if(y2<top||y1>bot) return;
+      const inVA=p<=pf.vah&&p>=pf.val, isPoc=Math.abs(p-pf.poc)<stp/2;
+      cx.fillStyle=isPoc?'rgba(247,201,72,.55)':inVA?'rgba(63,208,255,.34)':'rgba(127,141,176,.22)';
+      cx.fillRect(PW-w,y1+0.5,w,Math.max(1,y2-y1-1)); });
+  }
   // FVG
   (S.fvg||[]).forEach(f=>{ const i=V.findIndex(v=>v[0]>=f.t); if(i<0) return;
     const y1=Y(f.alto), y2=Y(f.bajo);
@@ -266,6 +284,7 @@ function draw(){
     tags.push({y,col,txt,p}); };
   lv.forEach(n=>hl(n.precio,n.color||'#7f8db0',n.nombre,n.estilo==='punteada'?[4,4]:n.estilo==='guion'?[8,5]:[]));
   if(o){ hl(o.entrada,'#ffffff','ENTRADA',[2,3]); hl(o.sl,'#ff4d6d','SL',[]); hl(o.tp,'#20e3a0','TP',[]); }
+  if(pf&&pf.poc){ hl(pf.poc,'#f7c948','POC',[]); hl(pf.vah,'#3fd0ff','VAH',[6,4]); hl(pf.val,'#3fd0ff','VAL',[6,4]); }
 
   // velas
   V.forEach((v,i)=>{ const [t,op,h,l,c]=v, up=c>=op, x=X(i), col=up?'#20e3a0':'#ff4d6d';
@@ -306,7 +325,7 @@ setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('es-MX',{
 const params=new URLSearchParams(location.search);
 const BOT=(params.get('bot')||'').replace(/[^a-z0-9_-]/gi,'');
 const API=params.get('api')||('/estado'+(BOT?'?bot='+BOT:''));
-const NOMBRES={fibo:'Fibo Open PRO',judas:'Judas Swing'};
+const NOMBRES={fibo:'Fibo Open PRO',judas:'Judas Phantom',fvg:'FVG Pro',londres:'NY Scalping',judas3:'Judas Swing Clásico',rango8:'Rango 8:00'};
 $('botName').textContent=NOMBRES[BOT||'fibo']||BOT;
 let modo='conectando';
 function setPill(m){ const p=$('live'); p.className='pill'+(m==='demo'?' demo':m==='off'?' off':''); $('liveTxt').textContent=m==='demo'?'DEMO':m==='off'?'SIN SEÑAL':'EN VIVO'; }
@@ -377,14 +396,21 @@ function startDemo(){
         {nombre:'Ventana 8:00–9:00',ok:true}],
       niveles:[{nombre:'LONDRES ALTO',precio:L.alto,color:'#ff9f43',estilo:'guion'},{nombre:'LONDRES 50%',precio:L.m,color:'#a78bfa',estilo:'punteada'},
         {nombre:'LONDRES BAJO',precio:L.bajo,color:'#ff9f43',estilo:'guion'},{nombre:'ALTO 7 AM',precio:H1.alto,color:'#f7c948'},{nombre:'BAJO 7 AM',precio:H1.bajo,color:'#f7c948'}],
-      velas:velas.map(x=>x.slice()),marcas,fvg,operacion:trade?{...trade}:null,stats:JSON.parse(JSON.stringify(stats)),eventos:eventos.slice()};
+      velas:velas.map(x=>x.slice()),marcas,fvg,operacion:trade?{...trade}:null,stats:JSON.parse(JSON.stringify(stats)),eventos:eventos.slice(),
+      perfil:demoPerfil(velas),
+      posibles:trade?[]:est==='BUSCANDO_BARRIDA'?[{lado:'VENTA',gatillo:'Si barre el alto '+fmt(H1.alto)+' y cierra dentro',entrada:H1.alto,sl:H1.alto+12,tp:H1.alto-15.6},{lado:'COMPRA',gatillo:'Si barre el bajo '+fmt(H1.bajo)+' y cierra dentro',entrada:H1.bajo,sl:H1.bajo-12,tp:H1.bajo+15.6}]
+        :[{lado:'VENTA',gatillo:'Barrió el alto: falta el quiebre con FVG',entrada:v[4],sl:v[4]+14,tp:v[4]-18.2,activa:true}]};
     render();
   },400);
 }
 
+function demoPerfil(V){ let lo=Math.min(...V.map(v=>v[3])), hi=Math.max(...V.map(v=>v[2])); const B=30, st=(hi-lo)/B||1, a=new Array(B).fill(0);
+  V.forEach(v=>{ const i0=Math.max(0,Math.floor((v[3]-lo)/st)), i1=Math.min(B-1,Math.floor((v[2]-lo)/st)); for(let k=i0;k<=i1;k++) a[k]+=1+Math.abs(v[4]-v[1]); });
+  let poc=0; a.forEach((x,k)=>{ if(x>a[poc]) poc=k; }); const tot=a.reduce((s,x)=>s+x,0); let u=poc,dn=poc,acc=a[poc];
+  while(acc<tot*.7&&(u<B-1||dn>0)){ const nu=u<B-1?a[u+1]:-1, nd=dn>0?a[dn-1]:-1; if(nu>=nd){u++;acc+=a[u];}else{dn--;acc+=a[dn];} }
+  return {poc:lo+st*(poc+.5),vah:lo+st*(u+1),val:lo+st*dn,niveles:a.map((x,k)=>[lo+st*(k+.5),x])}; }
 fit();
 poll(); setInterval(()=>{ if(modo!=='demo') poll(); },1000);
 </script>
 </body>
 </html>
-
