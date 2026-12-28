@@ -3,6 +3,7 @@
 - POST /estado?bot=judas  -> el bot de MT5 manda su estado (requiere el header X-Token)
 - GET  /estado?bot=judas  -> la pantalla lee el último estado de ese bot
 - GET  /?bot=judas        -> la pantalla de ese bot, lista para OBS
+- GET  /seis              -> hasta seis bots (?bots=fibo,judas,judas3,londres,rango8)
 - GET  /cuatro            -> cuatro bots a la vez (?bots=fibo,judas,judas3,londres)
 - GET  /bookmap           -> heatmap de liquidez (BTC, ETH, SOL de Binance)
 - GET  /duo               -> los dos bots a la vez (Fibo arriba, Judas abajo)
@@ -46,6 +47,11 @@ def leer(bot: str = "fibo"):
     r = dict(estados.get(_id(bot), {"vacio": True}))
     r["ahora"] = time.time()
     return JSONResponse(r, headers={"Cache-Control": "no-store"})
+
+
+@app.api_route("/seis", methods=["GET", "HEAD"])
+def pantalla_seis():
+    return FileResponse(BASE / "seis.html", headers={"Cache-Control": "no-store"})
 
 
 @app.api_route("/cuatro", methods=["GET", "HEAD"])
